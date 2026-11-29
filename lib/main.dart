@@ -22,7 +22,7 @@ class MyApp extends StatelessWidget {
           foregroundColor: scheme.onPrimary,
         ),
       ),
-      home: const NewPlanScreen(),
+      home: const HomeScreen(),
     );
   }
 }

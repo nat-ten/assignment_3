@@ -206,7 +206,7 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
         ),
       );
 
-      Navigator.pop(context, true);
+      Navigator.pop(context, plan);
     } catch (e) {
       showMessage(
         'Could not save plan. Check your selected foods.',
