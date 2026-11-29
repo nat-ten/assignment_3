@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'food_item.dart';
 import 'food_plan.dart';
+import 'database_helper.dart';
 
 class NewPlanScreen extends StatefulWidget {
   const NewPlanScreen({super.key});
@@ -64,7 +65,7 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
       appBar: AppBar(title: const Text('Task')),
       body: _items.isEmpty ? _buildEmpty() : _buildList(),
       floatingActionButton: FloatingActionButton(
-        onPressed: _openNewTask,
+        onPressed: _openNewPlan,
         child: const Icon(Icons.add),
       ),
     );

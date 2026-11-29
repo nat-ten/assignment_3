@@ -51,15 +51,17 @@ class DatabaseHelper {
       CREATE TABLE food_plan_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         food_item_id INTEGER NOT NULL,
-        order_plan_id INTEGER NOT NULL,
+        food_plan_id INTEGER NOT NULL,
         quantity INTEGER NOT NULL,
         price REAL NOT NULL,
-        FOREIGN KEY (order_plan_id)
-          REFERENCES order_plans(id) ON DELETE CASCADE,
+        FOREIGN KEY (food_plan_id)
+          REFERENCES food_plan_id(id) ON DELETE CASCADE,
         FOREIGN KEY (food_item_id)
           REFERENCES food_items(id) ON DELETE RESTRICT
       )
     ''');
+
+    await _seedFoodItems(db);
   }
 
   Future<void> _seedFoodItems(Database db) async {
@@ -89,17 +91,197 @@ class DatabaseHelper {
     for (var food in foods) {
       await db.insert('food_items', {
         'name': food[0],
-        'price': food[1],
+        'cost': food[1],
       });
     }
   }
 
-  Future<List<Map<String, dynamic>>> getFoodItems() async {
-    final db = await instance.database;
+  Future<List<FoodItem>> getFoodItems() async {
+    final db = await database;
 
-    return await db.query(
+    final result = await db.query(
       'food_items',
       orderBy: 'name ASC',
+    );
+
+    return result.map((e) => FoodItem.fromMap(e)).toList();
+  }
+
+  //add food item
+  Future<int> insertFoodItem(FoodItem food) async {
+    final db = await database;
+
+    return db.insert('food_items', {
+      'name': food.name,
+      'cost': food.cost,
+    });
+  }
+
+  //update food item
+  Future<int> updateFoodItem(FoodItem food) async {
+    final db = await database;
+
+    return db.update(
+      'food_items',
+      food.toMap().remove('id'),
+      where: 'id = ?',
+      whereArgs: [food.id],
+    );
+  }
+
+  //delete food item
+  Future<int> deleteFoodItem(int id) async {
+    final db = await database;
+
+    return db.delete(
+      'food_items',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  //save food plan
+  Future<int> insertFoodPlan(FoodPlan plan) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final planId = await txn.insert('food_plans', {
+        'date': formatDate(plan.date!),
+        'budget': plan.budget,
+        'cost': plan.cost,
+      });
+
+      for (final food in plan.items) {
+        await txn.insert('food_plan_items', {
+          'food_item_id': food.id,
+          'food_plan_id': planId,
+          'quantity': 1,
+          'price': food.cost,
+        });
+      }
+
+      return planId;
+    });
+  }
+
+  //sort plans by date
+  Future<Map<String, dynamic>?> getFoodPlanByDate(
+      DateTime date) async {
+    final db = await database;
+
+    final plans = await db.query(
+      'food_plans',
+      where: 'date = ?',
+      whereArgs: [formatDate(date)],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+
+    if (plans.isEmpty) return null;
+
+    return getFoodPlanDetails(plans.first['id'] as int);
+  }
+
+  //get all food plans
+  Future<List<Map<String, dynamic>>> getAllFoodPlans() async {
+    final db = await database;
+
+    final plans = await db.query(
+      'food_plans',
+      orderBy: 'date DESC, id DESC',
+    );
+
+    final results = <Map<String, dynamic>>[];
+
+    for (final plan in plans) {
+      final details = await getFoodPlanDetails(
+        plan['id'] as int,
+      );
+
+      if (details != null) {
+        results.add(details);
+      }
+    }
+
+    return results;
+  }
+
+  //get plan details
+  Future<Map<String, dynamic>?> getFoodPlanDetails(
+      int planId) async {
+    final db = await database;
+
+    final plans = await db.query(
+      'food_plans',
+      where: 'id = ?',
+      whereArgs: [planId],
+    );
+
+    if (plans.isEmpty) return null;
+
+    final items = await db.rawQuery('''
+      SELECT
+        food_plan_items.food_item_id AS id,
+        food_items.name,
+        food_plan_items.price AS cost,
+        food_plan_items.quantity
+      FROM food_plan_items
+      INNER JOIN food_items
+        ON food_items.id = food_plan_items.food_item_id
+      WHERE food_plan_items.food_plan_id = ?
+    ''', [planId]);
+
+    return {
+      ...plans.first,
+      'items': items,
+    };
+  }
+
+  //update food plan
+  Future<int> updateFoodPlan(FoodPlan plan) async {
+    if (plan.id == null) return 0;
+
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final updated = await txn.update(
+        'food_plans',
+        {
+          'date': formatDate(plan.date!),
+          'budget': plan.budget,
+          'cost': plan.cost,
+        },
+        where: 'id = ?',
+        whereArgs: [plan.id],
+      );
+
+      await txn.delete(
+        'food_plan_items',
+        where: 'food_plan_id = ?',
+        whereArgs: [plan.id],
+      );
+
+      for (final food in plan.items) {
+        await txn.insert('food_plan_items', {
+          'food_item_id': food.id,
+          'food_plan_id': plan.id,
+          'quantity': 1,
+          'price': food.cost,
+        });
+      }
+
+      return updated;
+    });
+  }
+
+  //delete food plan
+  Future<int> deleteFoodPlan(int id) async {
+    final db = await database;
+
+    return db.delete(
+      'food_plans',
+      where: 'id = ?',
+      whereArgs: [id],
     );
   }
 }
