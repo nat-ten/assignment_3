@@ -61,7 +61,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Task')),
-      body: _plans.isEmpty ? _buildEmpty() : _buildList(),
       floatingActionButton: FloatingActionButton(
         onPressed: _openNewTask,
         child: const Icon(Icons.add),
@@ -82,33 +81,5 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildList() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(8),
-      itemCount: _plans.length,
-      itemBuilder: (context, index) {
-        final plan = _plans[index];
-        return GestureDetector(
-          onLongPress: () => _confirmDelete(index),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 4),
-                  Text(
-                    plan.date == null
-                        ? 'No date'
-                        : 'Complete by ${formatDate(plan.date!)}',
-                  ),
-                  Text(plan.budget.toString()),
-                  Text(plan.cost.toString())
-              ,
-            ),
-          ),
-        );
-      },
-    );
-  }
+
 }

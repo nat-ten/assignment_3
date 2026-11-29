@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'home_screen.dart';
+import "new_plan_screen.dart";
 
 void main() {
   runApp(const MyApp());
@@ -21,7 +22,7 @@ class MyApp extends StatelessWidget {
           foregroundColor: scheme.onPrimary,
         ),
       ),
-      home: const HomeScreen(),
+      home: const NewPlanScreen(),
     );
   }
 }

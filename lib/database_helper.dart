@@ -14,6 +14,7 @@ class DatabaseHelper {
     if (_database != null) return _database!;
 
     _database = await _initDB('food_database.db');
+
     return _database!;
   }
 
@@ -21,7 +22,7 @@ class DatabaseHelper {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
 
-    return await openDatabase(
+    return openDatabase(
       path,
       version: 1,
       onConfigure: (db) async {
@@ -31,33 +32,40 @@ class DatabaseHelper {
     );
   }
 
+  //create tables
   Future<void> _createDB(Database db, int version) async {
     await db.execute('''
       CREATE TABLE food_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        cost DOUBLE NOT NULL
+        cost REAL NOT NULL
       )
     ''');
+
     await db.execute('''
       CREATE TABLE food_plans (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        date STRING NOT NULL,
-        budget DOUBLE NOT NULL,
-        cost DOUBLE NOT NULL
+        date TEXT NOT NULL,
+        budget REAL NOT NULL,
+        cost REAL NOT NULL
       )
     ''');
+
     await db.execute('''
       CREATE TABLE food_plan_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         food_item_id INTEGER NOT NULL,
-        food_plan_id INTEGER NOT NULL,
-        quantity INTEGER NOT NULL,
+        order_plan_id INTEGER NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
         price REAL NOT NULL,
-        FOREIGN KEY (food_plan_id)
-          REFERENCES food_plan_id(id) ON DELETE CASCADE,
+
+        FOREIGN KEY (order_plan_id)
+          REFERENCES food_plans(id) ON DELETE CASCADE,
+
         FOREIGN KEY (food_item_id)
-          REFERENCES food_items(id) ON DELETE RESTRICT
+          REFERENCES food_items(id) ON DELETE RESTRICT,
+
+        UNIQUE(food_item_id, order_plan_id)
       )
     ''');
 
@@ -85,17 +93,22 @@ class DatabaseHelper {
       ['Tiramisu', 7.99],
       ['Cheesecake', 6.99],
       ['Cannoli', 5.99],
-      ['Italian Pop', 3.99],
+      ['Italian Soda', 3.99],
     ];
 
-    for (var food in foods) {
-      await db.insert('food_items', {
+    final batch = db.batch();
+
+    for (final food in foods) {
+      batch.insert('food_items', {
         'name': food[0],
         'cost': food[1],
       });
     }
+
+    await batch.commit(noResult: true);
   }
 
+  //get all foods
   Future<List<FoodItem>> getFoodItems() async {
     final db = await database;
 
@@ -123,7 +136,10 @@ class DatabaseHelper {
 
     return db.update(
       'food_items',
-      food.toMap().remove('id'),
+      {
+        'name': food.name,
+        'cost': food.cost,
+      },
       where: 'id = ?',
       whereArgs: [food.id],
     );
@@ -140,6 +156,19 @@ class DatabaseHelper {
     );
   }
 
+  //group foods by id
+  Map<int, int> _getItemQuantities(List<FoodItem> items) {
+    final Map<int, int> quantities = {};
+
+    for (final food in items) {
+      final id = food.id!;
+
+      quantities[id] = (quantities[id] ?? 0) + 1;
+    }
+
+    return quantities;
+  }
+
   //save food plan
   Future<int> insertFoodPlan(FoodPlan plan) async {
     final db = await database;
@@ -151,11 +180,17 @@ class DatabaseHelper {
         'cost': plan.cost,
       });
 
-      for (final food in plan.items) {
+      final quantities = _getItemQuantities(plan.items);
+
+      for (final entry in quantities.entries) {
+        final food = plan.items.firstWhere(
+              (item) => item.id == entry.key,
+        );
+
         await txn.insert('food_plan_items', {
           'food_item_id': food.id,
-          'food_plan_id': planId,
-          'quantity': 1,
+          'order_plan_id': planId,
+          'quantity': entry.value,
           'price': food.cost,
         });
       }
@@ -164,7 +199,7 @@ class DatabaseHelper {
     });
   }
 
-  //sort plans by date
+  //sort food plan by date
   Future<Map<String, dynamic>?> getFoodPlanByDate(
       DateTime date) async {
     final db = await database;
@@ -179,7 +214,9 @@ class DatabaseHelper {
 
     if (plans.isEmpty) return null;
 
-    return getFoodPlanDetails(plans.first['id'] as int);
+    return getFoodPlanDetails(
+      plans.first['id'] as int,
+    );
   }
 
   //get all food plans
@@ -206,7 +243,7 @@ class DatabaseHelper {
     return results;
   }
 
-  //get plan details
+  //get food plan details
   Future<Map<String, dynamic>?> getFoodPlanDetails(
       int planId) async {
     final db = await database;
@@ -225,10 +262,15 @@ class DatabaseHelper {
         food_items.name,
         food_plan_items.price AS cost,
         food_plan_items.quantity
+
       FROM food_plan_items
+
       INNER JOIN food_items
         ON food_items.id = food_plan_items.food_item_id
-      WHERE food_plan_items.food_plan_id = ?
+
+      WHERE food_plan_items.order_plan_id = ?
+
+      ORDER BY food_items.name ASC
     ''', [planId]);
 
     return {
@@ -255,17 +297,26 @@ class DatabaseHelper {
         whereArgs: [plan.id],
       );
 
+      //Remove previous food selections
       await txn.delete(
         'food_plan_items',
-        where: 'food_plan_id = ?',
+        where: 'order_plan_id = ?',
         whereArgs: [plan.id],
       );
 
-      for (final food in plan.items) {
+      //Group the new food selections
+      final quantities = _getItemQuantities(plan.items);
+
+      //Insert one record per food item
+      for (final entry in quantities.entries) {
+        final food = plan.items.firstWhere(
+              (item) => item.id == entry.key,
+        );
+
         await txn.insert('food_plan_items', {
           'food_item_id': food.id,
-          'food_plan_id': plan.id,
-          'quantity': 1,
+          'order_plan_id': plan.id,
+          'quantity': entry.value,
           'price': food.cost,
         });
       }
