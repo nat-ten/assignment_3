@@ -209,7 +209,7 @@ class DatabaseHelper {
       where: 'date = ?',
       whereArgs: [formatDate(date)],
       orderBy: 'id DESC',
-      limit: 1,
+        limit: 1,
     );
 
     if (plans.isEmpty) return null;

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'database_helper.dart';
 import 'food_item.dart';
 import 'food_plan.dart';
+import 'food_dialog.dart';
 
 class NewPlanScreen extends StatefulWidget {
   final Map<String, dynamic>? existingPlan;
@@ -59,21 +60,27 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
         budgetController.text =
             plan['budget'].toString();
 
-        final savedItems =
+        /*final savedItems =
         (plan['items'] as List).map((item) {
           return FoodItem.fromMap({
             'id': item['id'],
             'name': item['name'],
             'cost': item['cost'],
           });
-        }).toList();
+        }).toList();*/
 
         quantities.clear();
 
+        final savedItems = plan['items'] as List;
+
         for (final item in savedItems) {
-          quantities[item.id!] =
-              (quantities[item.id!] ?? 0) + 1;
+          final foodId = item['id'] as int;
+          final quantity = item['quantity'] as int;
+
+          quantities[foodId] = quantity;
         }
+
+        calculateTotal();
 
         calculateTotal();
       }
@@ -86,11 +93,13 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
     totalCost = 0;
 
     quantities.forEach((foodId, quantity) {
-      final food = foods.firstWhere(
+      final matchingFoods = foods.where(
             (item) => item.id == foodId,
       );
 
-      totalCost += food.cost * quantity;
+      if (matchingFoods.isNotEmpty) {
+        totalCost += matchingFoods.first.cost * quantity;
+      }
     });
   }
 
@@ -221,90 +230,40 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
   }
 
   Future<void> showFoodDialog({FoodItem? food}) async {
-    final nameController = TextEditingController(
-      text: food?.name ?? '',
-    );
-
-    final costController = TextEditingController(
-      text: food?.cost.toString() ?? '',
-    );
-
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(
-            food == null ? 'Add New Food' : 'Edit Food',
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Food Name',
-                  prefixIcon: Icon(Icons.restaurant),
+      builder: (dialogContext) {
+        return FoodDialog(
+          food: food,
+          onSave: (name, cost) async {
+            if (food == null) {
+              await db.insertFoodItem(
+                FoodItem(
+                  name: name,
+                  cost: cost,
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: costController,
-                keyboardType:
-                const TextInputType.numberWithOptions(
-                  decimal: true,
+              );
+            } else {
+              await db.updateFoodItem(
+                FoodItem(
+                  id: food.id,
+                  name: name,
+                  cost: cost,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Cost',
-                  prefixIcon: Icon(Icons.attach_money),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final cost = double.tryParse(
-                  costController.text.trim(),
-                );
+              );
+            }
 
-                if (name.isEmpty || cost == null || cost <= 0) {
-                  return;
-                }
+            if (!dialogContext.mounted) return;
 
-                if (food == null) {
-                  await db.insertFoodItem(
-                    FoodItem(name: name, cost: cost),
-                  );
-                } else {
-                  await db.updateFoodItem(
-                    FoodItem(
-                      id: food.id,
-                      name: name,
-                      cost: cost,
-                    ),
-                  );
-                }
-
-                if (!context.mounted) return;
-                Navigator.pop(context, true);
-              },
-              child: const Text('Save'),
-            ),
-          ],
+            Navigator.pop(dialogContext, true);
+          },
         );
       },
     );
 
-    nameController.dispose();
-    costController.dispose();
-
-    if (result == true) {
+    if (result == true && mounted) {
       await loadData();
+
       if (mounted) {
         showMessage('Food item saved.');
       }
@@ -590,3 +549,4 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
     );
   }
 }
+
