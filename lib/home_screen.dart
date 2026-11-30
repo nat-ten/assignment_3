@@ -190,6 +190,25 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openEditPlan(Map<String, dynamic> plan) async {
+    final result = await Navigator.push<FoodPlan>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => NewPlanScreen(
+          existingPlan: plan,
+        ),
+      ),
+    );
+
+    if (result != null) {
+      if (_isSearching && _selectedDate != null) {
+        await _searchSelectedDate();
+      } else {
+        await _loadFoodPlans();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -314,6 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
           plan['items'] as List<dynamic>;
 
           return GestureDetector(
+            onTap: () => _openEditPlan(plan),
             onLongPress: () => _confirmDelete(index),
 
             child: Card(
