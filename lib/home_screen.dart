@@ -214,6 +214,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Food Plans'),
+        backgroundColor: const Color(0xFFB83227),
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -277,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Image.asset(
-            'assets/pot.png',
+            'assets/knife_and_fork.png',
             width: 140,
           ),
           const SizedBox(height: 16),
